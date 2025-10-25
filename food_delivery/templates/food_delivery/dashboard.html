@@ -1,0 +1,68 @@
+<!-- food_delivery/templates/food_delivery/dashboard.html -->
+{% extends 'food_delivery/base.html' %}
+
+{% block title %}My Dashboard - {{ block.super }}{% endblock %}
+
+{% block content %}
+    <h2>Welcome, {{ user.username }}!</h2>
+
+    {% if user.user_type == 'resident' %}
+        <div class="dashboard-section">
+            <h3>My Subscriptions</h3>
+            {% if subscriptions %}
+                <ul>
+                    {% for sub in subscriptions %}
+                        <li>
+                            <strong>{{ sub.meal_plan.name }}</strong> ({{ sub.meal_plan.get_meal_type_display|capfirst }})<br>
+                            From {{ sub.start_date }} to {{ sub.end_date }} (Status: {{ sub.get_status_display|capfirst }})<br>
+                            Total: ₹{{ sub.total_price }}
+                            <!-- Add buttons for Pause/Renew/Modify later -->
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>You don't have any active subscriptions. <a href="{% url 'meal_plans' %}">Browse plans</a> to get started!</p>
+            {% endif %}
+        </div>
+
+        <div class="dashboard-section">
+            <h3>My Upcoming Orders</h3>
+            {% if upcoming_orders %}
+                <ul>
+                    {% for order in upcoming_orders %}
+                        <li>
+                            {{ order.meal_plan.name }} on {{ order.order_date }} - Status: {{ order.get_status_display|capfirst }}
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>No upcoming orders.</p>
+            {% endif %}
+        </div>
+
+        <div class="dashboard-section">
+            <h3>My Recent Payments</h3>
+            {% if payments %}
+                <ul>
+                    {% for payment in payments %}
+                        <li>
+                            ₹{{ payment.amount }} on {{ payment.payment_date|date:"Y-m-d H:i" }} ({{ payment.subscription.meal_plan.name|default:"N/A" }}) - Status: {% if payment.is_successful %}Successful{% else %}Failed{% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>No recent payments.</p>
+            {% endif %}
+        </div>
+
+    {% elif user.user_type == 'vendor' %}
+        <h3>Vendor Dashboard (Coming Soon!)</h3>
+        <p>Manage your menu and view orders.</p>
+    {% elif user.user_type == 'delivery_agent' %}
+        <h3>Delivery Agent Dashboard (Coming Soon!)</h3>
+        <p>View your assigned deliveries.</p>
+    {% else %}
+        <p>Admin dashboard features will be here.</p>
+    {% endif %}
+
+{% endblock %}

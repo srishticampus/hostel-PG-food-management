@@ -1,0 +1,22 @@
+<!-- food_delivery/templates/food_delivery/meal_plans.html -->
+{% extends 'food_delivery/base.html' %}
+
+{% block title %}Meal Plans - {{ block.super }}{% endblock %}
+
+{% block content %}
+    <h2>Our Delicious Meal Plans</h2>
+
+    {% if meal_plans %}
+        {% for plan in meal_plans %}
+            <div class="meal-plan-card">
+                <h3>{{ plan.name }} ({{ plan.get_meal_type_display|capfirst }})</h3>
+                <p>{{ plan.description }}</p>
+                <p class="price">Price per day: ₹{{ plan.price_per_day }}</p>
+                <p>Provided by: {{ plan.vendor.username|default:"Admin" }}</p>
+                <a href="#" class="button">Subscribe Now (Coming Soon!)</a>
+            </div>
+        {% endfor %}
+    {% else %}
+        <p>No meal plans available at the moment. Please check back later!</p>
+    {% endif %}
+{% endblock %}

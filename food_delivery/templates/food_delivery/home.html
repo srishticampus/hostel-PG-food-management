@@ -1,0 +1,11 @@
+<!-- food_delivery/templates/food_delivery/home.html -->
+{% extends 'food_delivery/base.html' %}
+
+{% block title %}Welcome - {{ block.super }}{% endblock %}
+
+{% block content %}
+    <h2>Welcome to Loan Bazaar Food Delivery!</h2>
+    <p>Your one-stop solution for convenient and delicious meals delivered right to your hostel or PG.</p>
+    <p>Browse our meal plans and subscribe today!</p>
+    <a href="{% url 'meal_plans' %}" class="button">View Meal Plans</a>
+{% endblock %}

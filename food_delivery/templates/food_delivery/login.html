@@ -1,0 +1,21 @@
+<!-- food_delivery/templates/food_delivery/login.html -->
+{% extends 'food_delivery/base.html' %}
+
+{% block title %}Login - {{ block.super }}{% endblock %}
+
+{% block content %}
+    <h2>Login to Your Account</h2>
+    <form method="post">
+        {% csrf_token %}
+        <p>
+            <label for="id_username">Username:</label>
+            <input type="text" name="username" id="id_username" required>
+        </p>
+        <p>
+            <label for="id_password">Password:</label>
+            <input type="password" name="password" id="id_password" required>
+        </p>
+        <button type="submit" class="button">Login</button>
+    </form>
+    <p>Don't have an account? <a href="{% url 'register' %}">Register now</a>.</p>
+{% endblock %}

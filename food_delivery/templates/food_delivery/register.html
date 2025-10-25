@@ -1,0 +1,14 @@
+<!-- food_delivery/templates/food_delivery/register.html -->
+{% extends 'food_delivery/base.html' %}
+
+{% block title %}Register - {{ block.super }}{% endblock %}
+
+{% block content %}
+    <h2>Register for Loan Bazaar Food Delivery</h2>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="button">Register</button>
+    </form>
+    <p>Already have an account? <a href="{% url 'login' %}">Login here</a>.</p>
+{% endblock %}
