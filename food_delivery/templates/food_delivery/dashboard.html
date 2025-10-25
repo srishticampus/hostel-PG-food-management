@@ -68,7 +68,7 @@
                     {% endfor %}
                 </ul>
             {% else %}
-                <p>You haven't added any active meal plans yet.</p>
+                <p>You haven't added any active meal plans yet. Go to <a href="{% url 'admin:food_delivery_mealplan_add' %}">admin</a> to add.</p>
             {% endif %}
         </div>
         <div class="dashboard-section">
@@ -77,8 +77,11 @@
                 <ul>
                     {% for order in vendor_orders %}
                         <li>
-                            **{{ order.meal_plan.name }}** for {{ order.user.username }} on {{ order.order_date }} - Status: <span style="font-weight: bold;">{{ order.get_status_display|capfirst }}</span>
-                            <!-- Link to update order status will go here later -->
+                            <p><strong>Order ID: {{ order.id }}</strong> for **{{ order.user.username }}** on {{ order.order_date }} - Meal: **{{ order.meal_plan.name }}**</p>
+                            <p>Current Status: <span style="font-weight: bold; color: {% if order.status == 'pending' %}orange{% elif order.status == 'prepared' %}green{% else %}black{% endif %};">{{ order.get_status_display|capfirst }}</span></p>
+                            {% if order.status == 'pending' or order.status == 'cancelled' %}
+                                <a href="{% url 'vendor_update_order_status' order.id %}" class="button" style="background-color: #28a745;">Mark Prepared</a>
+                            {% endif %}
                         </li>
                     {% endfor %}
                 </ul>
@@ -94,8 +97,12 @@
                 <ul>
                     {% for order in assigned_deliveries %}
                         <li>
-                            **{{ order.meal_plan.name }}** for {{ order.user.username }} at {{ order.user.address|default:"N/A" }} on {{ order.order_date }} - Status: <span style="font-weight: bold;">{{ order.get_status_display|capfirst }}</span>
-                            <!-- Link to update delivery status will go here later -->
+                            <p><strong>Order ID: {{ order.id }}</strong> - Meal: **{{ order.meal_plan.name }}** for **{{ order.user.username }}** ({{ order.user.phone_number|default:"N/A" }})<br>
+                            Delivery Address: {{ order.user.address|default:"Not specified" }} on {{ order.order_date }}</p>
+                            <p>Current Status: <span style="font-weight: bold; color: {% if order.status == 'prepared' %}blue{% elif order.status == 'out_for_delivery' %}purple{% elif order.status == 'delivered' %}green{% else %}black{% endif %};">{{ order.get_status_display|capfirst }}</span></p>
+                            {% if order.status != 'delivered' and order.status != 'cancelled' %}
+                                <a href="{% url 'delivery_agent_update_order_status' order.id %}" class="button" style="background-color: #ffc107; color: #333;">Update Status</a>
+                            {% endif %}
                         </li>
                     {% endfor %}
                 </ul>
@@ -112,6 +119,7 @@
             <p>Meals Prepared Today: <strong>{{ meals_prepared_today }}</strong></p>
             <p>Number of Vendors: <strong>{{ vendors_count }}</strong></p>
             <p>Number of Delivery Agents: <strong>{{ delivery_agents_count }}</strong></p>
+            <p><a href="{% url 'admin_pending_orders' %}" class="button" style="background-color: #007bff;">Manage Pending Orders & Deliveries</a></p>
             <p>For detailed management, please use the <a href="{% url 'admin:index' %}">Django Admin Panel</a>.</p>
         </div>
     {% endif %}

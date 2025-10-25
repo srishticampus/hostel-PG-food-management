@@ -1,10 +1,13 @@
 from django.contrib.auth import login, authenticate, logout
 from django.contrib import messages
-from .models import MealPlan, Subscription, Order, Payment, CustomUser
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required, user_passes_test
-from .forms import CustomUserCreationForm, SubscribeForm
 from datetime import date, timedelta
+from django.utils import timezone
+from .models import MealPlan, Subscription, Order, Payment, CustomUser
+from .forms import CustomUserCreationForm, SubscribeForm, \
+                   VendorUpdateOrderStatusForm, DeliveryAgentUpdateOrderStatusForm, \
+                   AdminAssignDeliveryAgentForm
 
 def home_view(request):
     return render(request, 'food_delivery/home.html')
@@ -149,3 +152,106 @@ def dashboard_view(request):
         context['delivery_agents_count'] = CustomUser.objects.filter(user_type='delivery_agent').count()
 
     return render(request, 'food_delivery/dashboard.html', context)
+
+def is_resident(user):
+    return user.is_authenticated and user.user_type == 'resident'
+
+def is_vendor(user):
+    return user.is_authenticated and user.user_type == 'vendor'
+
+def is_delivery_agent(user):
+    return user.is_authenticated and user.user_type == 'delivery_agent'
+
+def is_admin(user):
+    return user.is_authenticated and user.is_staff and user.is_superuser
+
+@login_required
+@user_passes_test(is_vendor)
+def vendor_update_order_status(request, order_id):
+    order = get_object_or_404(Order, id=order_id, meal_plan__vendor=request.user)
+
+    if request.method == 'POST':
+        form = VendorUpdateOrderStatusForm(request.POST, instance=order)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Order {order.id} status updated to {order.get_status_display()}.")
+            return redirect('dashboard')
+        else:
+            messages.error(request, "Failed to update order status.")
+    else:
+        form = VendorUpdateOrderStatusForm(instance=order)
+
+    context = {
+        'order': order,
+        'form': form
+    }
+    return render(request, 'food_delivery/vendor_update_order_status.html', context)
+
+@login_required
+@user_passes_test(is_delivery_agent)
+def delivery_agent_update_order_status(request, order_id):
+    order = get_object_or_404(Order, id=order_id, delivery_agent=request.user)
+
+    if request.method == 'POST':
+        form = DeliveryAgentUpdateOrderStatusForm(request.POST, instance=order)
+        if form.is_valid():
+            new_status = form.cleaned_data['status']
+            if new_status == 'out_for_delivery' and not order.assigned_time:
+                order.assigned_time = timezone.now()
+            elif new_status == 'delivered' and not order.delivered_time:
+                order.delivered_time = timezone.now()
+            order.save()
+            messages.success(request, f"Delivery for order {order.id} status updated to {order.get_status_display()}.")
+            return redirect('dashboard')
+        else:
+            messages.error(request, "Failed to update delivery status.")
+    else:
+        form = DeliveryAgentUpdateOrderStatusForm(instance=order)
+
+    context = {
+        'order': order,
+        'form': form
+    }
+    return render(request, 'food_delivery/delivery_agent_update_order_status.html', context)
+
+
+@login_required
+
+def admin_assign_delivery_agent(request, order_id):
+    order = get_object_or_404(Order, id=order_id)
+
+    if request.method == 'POST':
+        form = AdminAssignDeliveryAgentForm(request.POST, instance=order)
+        if form.is_valid():
+            order = form.save(commit=False)
+            if order.delivery_agent and not order.assigned_time:
+                order.assigned_time = timezone.now()
+            elif not order.delivery_agent:
+                order.assigned_time = None
+            order.save()
+            messages.success(request, f"Delivery agent assigned for order {order.id}.")
+            return redirect('admin_pending_orders')
+        else:
+            messages.error(request, "Failed to assign delivery agent.")
+    else:
+        form = AdminAssignDeliveryAgentForm(instance=order)
+
+    context = {
+        'order': order,
+        'form': form,
+    }
+    return render(request, 'food_delivery/admin_assign_delivery_agent.html', context)
+
+
+@login_required
+
+def admin_pending_orders_view(request):
+    today = date.today()
+    pending_orders = Order.objects.filter(
+        order_date__gte=today
+    ).exclude(status__in=['delivered', 'cancelled']).order_by('order_date', 'status')
+
+    context = {
+        'pending_orders': pending_orders
+    }
+    return render(request, 'food_delivery/admin_pending_orders.html', context)
