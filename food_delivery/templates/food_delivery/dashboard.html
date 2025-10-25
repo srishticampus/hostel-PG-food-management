@@ -1,10 +1,11 @@
-<!-- food_delivery/templates/food_delivery/dashboard.html -->
+<!-- food_delivery/templates/food_delivery/dashboard.html (update this file) -->
 {% extends 'food_delivery/base.html' %}
 
 {% block title %}My Dashboard - {{ block.super }}{% endblock %}
 
 {% block content %}
     <h2>Welcome, {{ user.username }}!</h2>
+    <p>Your user type: **{{ user.get_user_type_display|capfirst }}**</p>
 
     {% if user.user_type == 'resident' %}
         <div class="dashboard-section">
@@ -14,7 +15,8 @@
                     {% for sub in subscriptions %}
                         <li>
                             <strong>{{ sub.meal_plan.name }}</strong> ({{ sub.meal_plan.get_meal_type_display|capfirst }})<br>
-                            From {{ sub.start_date }} to {{ sub.end_date }} (Status: {{ sub.get_status_display|capfirst }})<br>
+                            From {{ sub.start_date }} to {{ sub.end_date }} (Status: {{ sub.get_status_display|capfirst }})
+                            {% if sub.is_paid %} (Paid){% else %} (Unpaid){% endif %}<br>
                             Total: ₹{{ sub.total_price }}
                             <!-- Add buttons for Pause/Renew/Modify later -->
                         </li>
@@ -32,6 +34,7 @@
                     {% for order in upcoming_orders %}
                         <li>
                             {{ order.meal_plan.name }} on {{ order.order_date }} - Status: {{ order.get_status_display|capfirst }}
+                            {% if order.delivery_agent %} (Assigned to: {{ order.delivery_agent.username }}) {% endif %}
                         </li>
                     {% endfor %}
                 </ul>
@@ -56,13 +59,61 @@
         </div>
 
     {% elif user.user_type == 'vendor' %}
-        <h3>Vendor Dashboard (Coming Soon!)</h3>
-        <p>Manage your menu and view orders.</p>
+        <div class="dashboard-section">
+            <h3>My Meal Plans</h3>
+            {% if meal_plans_provided %}
+                <ul>
+                    {% for plan in meal_plans_provided %}
+                        <li>{{ plan.name }} ({{ plan.get_meal_type_display|capfirst }}) - ₹{{ plan.price_per_day }}/day</li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>You haven't added any active meal plans yet.</p>
+            {% endif %}
+        </div>
+        <div class="dashboard-section">
+            <h3>Orders to Prepare (Today & Upcoming)</h3>
+            {% if vendor_orders %}
+                <ul>
+                    {% for order in vendor_orders %}
+                        <li>
+                            **{{ order.meal_plan.name }}** for {{ order.user.username }} on {{ order.order_date }} - Status: <span style="font-weight: bold;">{{ order.get_status_display|capfirst }}</span>
+                            <!-- Link to update order status will go here later -->
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>No orders currently assigned to your meal plans.</p>
+            {% endif %}
+        </div>
+
     {% elif user.user_type == 'delivery_agent' %}
-        <h3>Delivery Agent Dashboard (Coming Soon!)</h3>
-        <p>View your assigned deliveries.</p>
-    {% else %}
-        <p>Admin dashboard features will be here.</p>
+        <div class="dashboard-section">
+            <h3>My Assigned Deliveries (Today & Upcoming)</h3>
+            {% if assigned_deliveries %}
+                <ul>
+                    {% for order in assigned_deliveries %}
+                        <li>
+                            **{{ order.meal_plan.name }}** for {{ order.user.username }} at {{ order.user.address|default:"N/A" }} on {{ order.order_date }} - Status: <span style="font-weight: bold;">{{ order.get_status_display|capfirst }}</span>
+                            <!-- Link to update delivery status will go here later -->
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>No deliveries currently assigned to you.</p>
+            {% endif %}
+        </div>
+
+    {% elif user.user_type == 'admin' %}
+        <div class="dashboard-section">
+            <h3>Admin Overview</h3>
+            <p>Total Active Subscriptions: <strong>{{ total_active_subscriptions }}</strong></p>
+            <p>Pending Orders Today: <strong>{{ pending_orders_today }}</strong></p>
+            <p>Meals Prepared Today: <strong>{{ meals_prepared_today }}</strong></p>
+            <p>Number of Vendors: <strong>{{ vendors_count }}</strong></p>
+            <p>Number of Delivery Agents: <strong>{{ delivery_agents_count }}</strong></p>
+            <p>For detailed management, please use the <a href="{% url 'admin:index' %}">Django Admin Panel</a>.</p>
+        </div>
     {% endif %}
 
 {% endblock %}
