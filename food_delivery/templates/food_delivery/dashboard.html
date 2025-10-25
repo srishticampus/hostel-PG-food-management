@@ -13,10 +13,12 @@
     {% if user_subscriptions %}
         {% for subscription in user_subscriptions %}
         <div class="card">
-            <h4>{{ subscription.plan.name }}</h4>
+            <!-- FIX: Changed subscription.plan.name to subscription.subscription_plan.name -->
+            <h4>{{ subscription.subscription_plan.name }}</h4>
             <p>Status: <strong>{{ subscription.get_status_display }}</strong></p>
             <p>Period: {{ subscription.start_date }} to {{ subscription.end_date }}</p>
-            <p>Amount Paid: ₹{{ subscription.total_amount_paid }}</p>
+            <!-- FIX: Changed subscription.total_amount_paid to subscription.subscription_plan.membership_fee -->
+            <p>Amount Paid: ₹{{ subscription.subscription_plan.membership_fee }}</p>
         </div>
         {% endfor %}
     {% else %}
@@ -29,7 +31,8 @@
     {% if upcoming_daily_orders %}
         {% for order in upcoming_daily_orders %}
         <div class="card">
-            <h4>{{ order.meal_type.name }} - {{ order.order_date }}</h4>
+            <!-- FIX: Changed order.meal_type.name to order.meal_type -->
+            <h4>{{ order.meal_type|title }} - {{ order.order_date }}</h4>
             <p>Status: <strong>{{ order.get_status_display }}</strong></p>
             <p>Items: 
                 {% for item in order.items.all %}
@@ -103,7 +106,6 @@
 </div>
 
 {% elif user.user_type == 'admin' %}
-<!-- Admin Dashboard -->
 <div class="dashboard-section">
     <h3>System Overview</h3>
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
@@ -128,9 +130,11 @@
 
 <div class="dashboard-section">
     <h3>Admin Actions</h3>
-    <a href="{% url 'admin_pending_daily_orders' %}" class="button">Manage Pending Orders</a>
-    <a href="/admin/" class="button button-warning">Django Admin Panel</a>
+    <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+        <a href="{% url 'admin_subscription_plans_list' %}" class="button button-success">Manage Subscription Plans</a>
+        <a href="{% url 'admin_pending_daily_orders' %}" class="button">Manage Pending Orders</a>
+        <a href="/admin/" class="button button-warning">Django Admin Panel</a>
+    </div>
 </div>
-
 {% endif %}
 {% endblock %}
