@@ -1,0 +1,28 @@
+{% extends 'food_delivery/base.html' %}
+
+{% block title %}Subscription Plans - Hostel Food Delivery{% endblock %}
+
+{% block content %}
+<h2>Available Subscription Plans</h2>
+
+{% if plans %}
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem;">
+    {% for plan in plans %}
+    <div class="card">
+        <h3>{{ plan.name }}</h3>
+        <p>{{ plan.description }}</p>
+        <p><strong>Price: ₹{{ plan.base_price }}</strong></p>
+        <p>Duration: {{ plan.duration_days }} days</p>
+        <p>Includes: 
+            {% for meal_type in plan.meal_types_included.all %}
+            {{ meal_type.name }}{% if not forloop.last %}, {% endif %}
+            {% endfor %}
+        </p>
+        <a href="{% url 'subscribe_to_plan' plan.id %}" class="button button-success">Subscribe Now</a>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<p>No subscription plans available at the moment.</p>
+{% endif %}
+{% endblock %}

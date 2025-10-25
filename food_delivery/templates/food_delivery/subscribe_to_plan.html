@@ -1,0 +1,25 @@
+{% extends 'food_delivery/base.html' %}
+
+{% block title %}Subscribe - {{ plan.name }}{% endblock %}
+
+{% block content %}
+<h2>Subscribe to {{ plan.name }}</h2>
+
+<div class="card">
+    <h3>Plan Details</h3>
+    <p><strong>Price: ₹{{ plan.base_price }}</strong></p>
+    <p>Duration: {{ plan.duration_days }} days</p>
+    <p>Includes: 
+        {% for meal_type in plan.meal_types_included.all %}
+        {{ meal_type.name }}{% if not forloop.last %}, {% endif %}
+        {% endfor %}
+    </p>
+</div>
+
+<form method="post">
+    {% csrf_token %}
+    <p>Click the button below to confirm your subscription:</p>
+    <button type="submit" class="button button-success">Confirm Subscription</button>
+    <a href="{% url 'subscription_plans' %}" class="button">Cancel</a>
+</form>
+{% endblock %}

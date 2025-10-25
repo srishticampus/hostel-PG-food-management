@@ -1,0 +1,44 @@
+{% extends 'food_delivery/base.html' %}
+
+{% block title %}Pending Orders - Admin{% endblock %}
+
+{% block content %}
+<h2>Pending Orders Management</h2>
+
+{% if pending_orders %}
+{% for order in pending_orders %}
+<div class="card">
+    <h3>Order #{{ order.id }} - {{ order.meal_type.name }}</h3>
+    <p><strong>Customer:</strong> {{ order.user.username }}</p>
+    <p><strong>Date:</strong> {{ order.order_date }}</p>
+    <p><strong>Status:</strong> 
+        <span style="color: 
+            {% if order.status == 'submitted' %}orange
+            {% elif order.status == 'prepared' %}blue
+            {% elif order.status == 'out_for_delivery' %}purple
+            {% else %}black{% endif %};
+            font-weight: bold;">
+            {{ order.get_status_display }}
+        </span>
+    </p>
+    <p><strong>Delivery Agent:</strong> 
+        {% if order.delivery_agent %}
+            {{ order.delivery_agent.username }}
+        {% else %}
+            <span style="color: red;">Not assigned</span>
+        {% endif %}
+    </p>
+    
+    <div style="margin-top: 1rem;">
+        <a href="{% url 'admin_assign_delivery_agent_to_daily_order' order.id %}" class="button">
+            {% if order.delivery_agent %}Change{% else %}Assign{% endif %} Delivery Agent
+        </a>
+    </div>
+</div>
+{% endfor %}
+{% else %}
+<p>No pending orders found.</p>
+{% endif %}
+
+<a href="{% url 'dashboard' %}" class="button">Back to Dashboard</a>
+{% endblock %}

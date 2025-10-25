@@ -1,127 +1,136 @@
-<!-- food_delivery/templates/food_delivery/dashboard.html (update this file) -->
 {% extends 'food_delivery/base.html' %}
 
-{% block title %}My Dashboard - {{ block.super }}{% endblock %}
+{% block title %}Dashboard - Hostel Food Delivery{% endblock %}
 
 {% block content %}
-    <h2>Welcome, {{ user.username }}!</h2>
-    <p>Your user type: **{{ user.get_user_type_display|capfirst }}**</p>
+<h2>Welcome, {{ user.username }}!</h2>
+<p style="color: #666; margin-bottom: 2rem;">User Type: <strong>{{ user.get_user_type_display }}</strong></p>
 
-    {% if user.user_type == 'resident' %}
-        <div class="dashboard-section">
-            <h3>My Subscriptions</h3>
-            {% if subscriptions %}
-                <ul>
-                    {% for sub in subscriptions %}
-                        <li>
-                            <strong>{{ sub.meal_plan.name }}</strong> ({{ sub.meal_plan.get_meal_type_display|capfirst }})<br>
-                            From {{ sub.start_date }} to {{ sub.end_date }} (Status: {{ sub.get_status_display|capfirst }})
-                            {% if sub.is_paid %} (Paid){% else %} (Unpaid){% endif %}<br>
-                            Total: ₹{{ sub.total_price }}
-                            <!-- Add buttons for Pause/Renew/Modify later -->
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <p>You don't have any active subscriptions. <a href="{% url 'meal_plans' %}">Browse plans</a> to get started!</p>
-            {% endif %}
+{% if user.user_type == 'resident' %}
+<!-- Resident Dashboard -->
+<div class="dashboard-section">
+    <h3>My Subscriptions</h3>
+    {% if user_subscriptions %}
+        {% for subscription in user_subscriptions %}
+        <div class="card">
+            <h4>{{ subscription.plan.name }}</h4>
+            <p>Status: <strong>{{ subscription.get_status_display }}</strong></p>
+            <p>Period: {{ subscription.start_date }} to {{ subscription.end_date }}</p>
+            <p>Amount Paid: ₹{{ subscription.total_amount_paid }}</p>
         </div>
-
-        <div class="dashboard-section">
-            <h3>My Upcoming Orders</h3>
-            {% if upcoming_orders %}
-                <ul>
-                    {% for order in upcoming_orders %}
-                        <li>
-                            {{ order.meal_plan.name }} on {{ order.order_date }} - Status: {{ order.get_status_display|capfirst }}
-                            {% if order.delivery_agent %} (Assigned to: {{ order.delivery_agent.username }}) {% endif %}
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <p>No upcoming orders.</p>
-            {% endif %}
-        </div>
-
-        <div class="dashboard-section">
-            <h3>My Recent Payments</h3>
-            {% if payments %}
-                <ul>
-                    {% for payment in payments %}
-                        <li>
-                            ₹{{ payment.amount }} on {{ payment.payment_date|date:"Y-m-d H:i" }} ({{ payment.subscription.meal_plan.name|default:"N/A" }}) - Status: {% if payment.is_successful %}Successful{% else %}Failed{% endif %}
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <p>No recent payments.</p>
-            {% endif %}
-        </div>
-
-    {% elif user.user_type == 'vendor' %}
-        <div class="dashboard-section">
-            <h3>My Meal Plans</h3>
-            {% if meal_plans_provided %}
-                <ul>
-                    {% for plan in meal_plans_provided %}
-                        <li>{{ plan.name }} ({{ plan.get_meal_type_display|capfirst }}) - ₹{{ plan.price_per_day }}/day</li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <p>You haven't added any active meal plans yet. Go to <a href="{% url 'admin:food_delivery_mealplan_add' %}">admin</a> to add.</p>
-            {% endif %}
-        </div>
-        <div class="dashboard-section">
-            <h3>Orders to Prepare (Today & Upcoming)</h3>
-            {% if vendor_orders %}
-                <ul>
-                    {% for order in vendor_orders %}
-                        <li>
-                            <p><strong>Order ID: {{ order.id }}</strong> for **{{ order.user.username }}** on {{ order.order_date }} - Meal: **{{ order.meal_plan.name }}**</p>
-                            <p>Current Status: <span style="font-weight: bold; color: {% if order.status == 'pending' %}orange{% elif order.status == 'prepared' %}green{% else %}black{% endif %};">{{ order.get_status_display|capfirst }}</span></p>
-                            {% if order.status == 'pending' or order.status == 'cancelled' %}
-                                <a href="{% url 'vendor_update_order_status' order.id %}" class="button" style="background-color: #28a745;">Mark Prepared</a>
-                            {% endif %}
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <p>No orders currently assigned to your meal plans.</p>
-            {% endif %}
-        </div>
-
-    {% elif user.user_type == 'delivery_agent' %}
-        <div class="dashboard-section">
-            <h3>My Assigned Deliveries (Today & Upcoming)</h3>
-            {% if assigned_deliveries %}
-                <ul>
-                    {% for order in assigned_deliveries %}
-                        <li>
-                            <p><strong>Order ID: {{ order.id }}</strong> - Meal: **{{ order.meal_plan.name }}** for **{{ order.user.username }}** ({{ order.user.phone_number|default:"N/A" }})<br>
-                            Delivery Address: {{ order.user.address|default:"Not specified" }} on {{ order.order_date }}</p>
-                            <p>Current Status: <span style="font-weight: bold; color: {% if order.status == 'prepared' %}blue{% elif order.status == 'out_for_delivery' %}purple{% elif order.status == 'delivered' %}green{% else %}black{% endif %};">{{ order.get_status_display|capfirst }}</span></p>
-                            {% if order.status != 'delivered' and order.status != 'cancelled' %}
-                                <a href="{% url 'delivery_agent_update_order_status' order.id %}" class="button" style="background-color: #ffc107; color: #333;">Update Status</a>
-                            {% endif %}
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <p>No deliveries currently assigned to you.</p>
-            {% endif %}
-        </div>
-
-    {% elif user.user_type == 'admin' %}
-        <div class="dashboard-section">
-            <h3>Admin Overview</h3>
-            <p>Total Active Subscriptions: <strong>{{ total_active_subscriptions }}</strong></p>
-            <p>Pending Orders Today: <strong>{{ pending_orders_today }}</strong></p>
-            <p>Meals Prepared Today: <strong>{{ meals_prepared_today }}</strong></p>
-            <p>Number of Vendors: <strong>{{ vendors_count }}</strong></p>
-            <p>Number of Delivery Agents: <strong>{{ delivery_agents_count }}</strong></p>
-            <p><a href="{% url 'admin_pending_orders' %}" class="button" style="background-color: #007bff;">Manage Pending Orders & Deliveries</a></p>
-            <p>For detailed management, please use the <a href="{% url 'admin:index' %}">Django Admin Panel</a>.</p>
-        </div>
+        {% endfor %}
+    {% else %}
+        <p>No active subscriptions. <a href="{% url 'subscription_plans' %}">Browse plans</a></p>
     {% endif %}
+</div>
 
+<div class="dashboard-section">
+    <h3>My Orders</h3>
+    {% if upcoming_daily_orders %}
+        {% for order in upcoming_daily_orders %}
+        <div class="card">
+            <h4>{{ order.meal_type.name }} - {{ order.order_date }}</h4>
+            <p>Status: <strong>{{ order.get_status_display }}</strong></p>
+            <p>Items: 
+                {% for item in order.items.all %}
+                {{ item.quantity }}x {{ item.menu_item.name }}{% if not forloop.last %}, {% endif %}
+                {% endfor %}
+            </p>
+        </div>
+        {% endfor %}
+    {% else %}
+        <p>No upcoming orders. <a href="{% url 'resident_daily_order_select' %}">Place an order</a></p>
+    {% endif %}
+</div>
+
+<div class="dashboard-section">
+    <h3>Quick Actions</h3>
+    <a href="{% url 'subscription_plans' %}" class="button">Browse Plans</a>
+    <a href="{% url 'resident_daily_order_select' %}" class="button button-success">Place Daily Order</a>
+</div>
+
+{% elif user.user_type == 'vendor' %}
+<!-- Vendor Dashboard -->
+<div class="dashboard-section">
+    <h3>My Menu Items</h3>
+    {% if vendor_menu_items %}
+        {% for item in vendor_menu_items %}
+        <div class="card">
+            <h4>{{ item.name }} - ₹{{ item.price }}</h4>
+            <p>{{ item.meal_type }} - {{ item.description|truncatewords:10 }}</p>
+            <a href="{% url 'vendor_menu_item_update' item.id %}" class="button">Edit</a>
+        </div>
+        {% endfor %}
+    {% else %}
+        <p>No menu items. <a href="{% url 'vendor_menu_item_create' %}">Add your first item</a></p>
+    {% endif %}
+    <a href="{% url 'vendor_menu_item_create' %}" class="button button-success">Add New Menu Item</a>
+</div>
+
+<div class="dashboard-section">
+    <h3>Today's Orders</h3>
+    {% if vendor_daily_orders_to_prepare %}
+        {% for order in vendor_daily_orders_to_prepare %}
+        <div class="card">
+            <h4>Order #{{ order.id }} - {{ order.meal_type.name }}</h4>
+            <p>Customer: {{ order.user.username }}</p>
+            <p>Status: <strong>{{ order.get_status_display }}</strong></p>
+            <a href="{% url 'vendor_update_daily_order_status' order.id %}" class="button">Update Status</a>
+        </div>
+        {% endfor %}
+    {% else %}
+        <p>No orders to prepare today.</p>
+    {% endif %}
+</div>
+
+{% elif user.user_type == 'delivery_agent' %}
+<!-- Delivery Agent Dashboard -->
+<div class="dashboard-section">
+    <h3>My Assigned Deliveries</h3>
+    {% if assigned_daily_orders %}
+        {% for order in assigned_daily_orders %}
+        <div class="card">
+            <h4>Order #{{ order.id }} - {{ order.meal_type.name }}</h4>
+            <p>Customer: {{ order.user.username }}</p>
+            <p>Date: {{ order.order_date }}</p>
+            <p>Status: <strong>{{ order.get_status_display }}</strong></p>
+            <a href="{% url 'delivery_agent_update_daily_order_status' order.id %}" class="button">Update Delivery Status</a>
+        </div>
+        {% endfor %}
+    {% else %}
+        <p>No deliveries assigned to you.</p>
+    {% endif %}
+</div>
+
+{% elif user.user_type == 'admin' %}
+<!-- Admin Dashboard -->
+<div class="dashboard-section">
+    <h3>System Overview</h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+        <div class="card">
+            <h4>Active Subscriptions</h4>
+            <p style="font-size: 2rem; font-weight: bold;">{{ total_active_subscriptions }}</p>
+        </div>
+        <div class="card">
+            <h4>Pending Orders Today</h4>
+            <p style="font-size: 2rem; font-weight: bold;">{{ pending_daily_orders_today }}</p>
+        </div>
+        <div class="card">
+            <h4>Vendors</h4>
+            <p style="font-size: 2rem; font-weight: bold;">{{ vendors_count }}</p>
+        </div>
+        <div class="card">
+            <h4>Delivery Agents</h4>
+            <p style="font-size: 2rem; font-weight: bold;">{{ delivery_agents_count }}</p>
+        </div>
+    </div>
+</div>
+
+<div class="dashboard-section">
+    <h3>Admin Actions</h3>
+    <a href="{% url 'admin_pending_daily_orders' %}" class="button">Manage Pending Orders</a>
+    <a href="/admin/" class="button button-warning">Django Admin Panel</a>
+</div>
+
+{% endif %}
 {% endblock %}

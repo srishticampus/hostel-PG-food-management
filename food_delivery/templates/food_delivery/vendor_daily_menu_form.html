@@ -1,0 +1,26 @@
+{% extends 'food_delivery/base.html' %}
+
+{% block title %}Daily Menu{% endblock %}
+
+{% block content %}
+<h2>Create/Update Daily Menu</h2>
+
+<form method="post">
+    {% csrf_token %}
+    
+    {% for field in form %}
+    <div class="form-group">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.errors %}
+        <div style="color: red; font-size: 0.9rem;">
+            {{ field.errors }}
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+    
+    <button type="submit" class="button button-success">Save Daily Menu</button>
+    <a href="{% url 'dashboard' %}" class="button">Cancel</a>
+</form>
+{% endblock %}
