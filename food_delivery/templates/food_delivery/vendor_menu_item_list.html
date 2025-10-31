@@ -1,26 +1,19 @@
+<!-- food_delivery/templates/food_delivery/vendor_menu_item_list.html -->
 {% extends 'food_delivery/base.html' %}
-
 {% block title %}My Menu Items{% endblock %}
-
 {% block content %}
-<h2>My Menu Items</h2>
-
-<a href="{% url 'vendor_menu_item_create' %}" class="button button-success" style="margin-bottom: 2rem;">Add New Menu Item</a>
-
-{% if menu_items %}
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem;">
-    {% for item in menu_items %}
-    <div class="card">
-        <h3>{{ item.name }}</h3>
-        <p><strong>₹{{ item.price }}</strong> - {{ item.get_meal_type_display }}</p>
-        <p>{{ item.description|truncatewords:15 }}</p>
-        <div style="margin-top: 1rem;">
-            <a href="{% url 'vendor_menu_item_update' item.id %}" class="button">Edit</a>
-        </div>
-    </div>
-    {% endfor %}
-</div>
-{% else %}
-<p>No menu items found. <a href="{% url 'vendor_menu_item_create' %}">Add your first menu item</a></p>
-{% endif %}
+    <h2>My Menu Items</h2>
+    <a href="{% url 'vendor_menu_item_create' %}" class="button button-success">Add New Item</a>
+    <hr>
+    {% if menu_items %}
+        {% for item in menu_items %}
+            <div class="dashboard-section">
+                <h4>{{ item.name }} ({{ item.get_meal_type_display }}) - ₹{{ item.price }}</h4>
+                <p>{{ item.description }}</p>
+                <a href="{% url 'vendor_menu_item_update' item.pk %}" class="button button-secondary">Edit</a>
+            </div>
+        {% endfor %}
+    {% else %}
+        <p>You have not added any menu items yet.</p>
+    {% endif %}
 {% endblock %}

@@ -1,26 +1,12 @@
+<!-- food_delivery/templates/food_delivery/vendor_menu_item_form.html -->
 {% extends 'food_delivery/base.html' %}
-
 {% block title %}{{ title }}{% endblock %}
-
 {% block content %}
-<h2>{{ title }}</h2>
-
-<form method="post" enctype="multipart/form-data">
-    {% csrf_token %}
-    
-    {% for field in form %}
-    <div class="form-group">
-        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {{ field }}
-        {% if field.errors %}
-        <div style="color: red; font-size: 0.9rem;">
-            {{ field.errors }}
-        </div>
-        {% endif %}
-    </div>
-    {% endfor %}
-    
-    <button type="submit" class="button button-success">Save Menu Item</button>
-    <a href="{% url 'vendor_menu_item_list' %}" class="button">Cancel</a>
-</form>
+    <h2>{{ title }}</h2>
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="button button-success">Save Item</button>
+        <a href="{% url 'vendor_menu_item_list' %}" class="button button-secondary">Cancel</a>
+    </form>
 {% endblock %}

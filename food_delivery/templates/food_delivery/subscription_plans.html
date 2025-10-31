@@ -1,46 +1,29 @@
+<!-- food_delivery/templates/food_delivery/subscription_plans.html -->
 {% extends 'food_delivery/base.html' %}
 
-{% block title %}Subscription Plans - Hostel Food Delivery{% endblock %}
+{% block title %}Subscription Plans{% endblock %}
 
 {% block content %}
-<h2>Available Subscription Plans</h2>
-
-{% if active_subscription %}
-<div class="alert alert-info">
-    <h4>You have an active subscription</h4>
-    <p>You are currently subscribed to <strong>{{ active_subscription.subscription_plan.name }}</strong> 
-    (valid until {{ active_subscription.end_date }})</p>
-    <p>You can change your plan after your current subscription expires.</p>
-</div>
-{% endif %}
-
-{% if plans %}
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem;">
-    {% for plan in plans %}
-    <div class="card">
-        <h3>{{ plan.name }}</h3>
-        <p style="font-size: 1.5rem; font-weight: bold; color: #27ae60;">₹{{ plan.membership_fee }}</p>
-        <p><strong>Duration:</strong> {{ plan.duration_days }} days</p>
-        <p>{{ plan.description }}</p>
-        <p><strong>Plan Level:</strong> {{ plan.get_level_display }}</p>
-        
-        {% if not active_subscription %}
-        <a href="{% url 'subscribe_to_plan' plan.id %}" class="button button-success" style="margin-top: 1rem;">
-            Subscribe Now
-        </a>
-        {% elif active_subscription.subscription_plan.id == plan.id %}
-        <button class="button" style="margin-top: 1rem; background-color: #95a5a6;" disabled>
-            Current Plan
-        </button>
-        {% else %}
-        <button class="button" style="margin-top: 1rem; background-color: #95a5a6;" disabled>
-            Change after {{ active_subscription.end_date }}
-        </button>
-        {% endif %}
-    </div>
-    {% endfor %}
-</div>
-{% else %}
-<p>No subscription plans available at the moment.</p>
-{% endif %}
+    <h2>Available Subscription Plans</h2>
+    {% if plans %}
+        {% for plan in plans %}
+            <div class="dashboard-section">
+                <h3>{{ plan.name }}</h3>
+                <p>{{ plan.description }}</p>
+                <p><strong>Price:</strong> ₹{{ plan.base_price }} for {{ plan.duration_days }} days.</p>
+                <p><strong>Includes:</strong> 
+                    {% for mt in plan.meal_types_included.all %}
+                        {{ mt.name }}{% if not forloop.last %}, {% endif %}
+                    {% endfor %}
+                </p>
+                {% if user.is_authenticated and user.user_type == 'resident' %}
+                    <a href="{% url 'subscribe_to_plan' plan.id %}" class="button">Subscribe Now</a>
+                {% elif not user.is_authenticated %}
+                    <a href="{% url 'login' %}" class="button">Login to Subscribe</a>
+                {% endif %}
+            </div>
+        {% endfor %}
+    {% else %}
+        <p>No subscription plans are available at the moment.</p>
+    {% endif %}
 {% endblock %}

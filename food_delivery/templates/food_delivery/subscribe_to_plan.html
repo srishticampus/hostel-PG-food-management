@@ -1,25 +1,20 @@
+<!-- food_delivery/templates/food_delivery/subscribe_to_plan.html -->
 {% extends 'food_delivery/base.html' %}
 
-{% block title %}Subscribe - {{ plan.name }}{% endblock %}
+{% block title %}Subscribe to {{ plan.name }}{% endblock %}
 
 {% block content %}
-<h2>Subscribe to {{ plan.name }}</h2>
+    <h2>Confirm Subscription</h2>
+    <div class="dashboard-section">
+        <h3>{{ plan.name }}</h3>
+        <p>{{ plan.description }}</p>
+        <p><strong>Price:</strong> ₹{{ plan.base_price }} for {{ plan.duration_days }} days.</p>
+    </div>
 
-<div class="card">
-    <h3>Plan Details</h3>
-    <p><strong>Price: ₹{{ plan.base_price }}</strong></p>
-    <p>Duration: {{ plan.duration_days }} days</p>
-    <p>Includes: 
-        {% for meal_type in plan.meal_types_included.all %}
-        {{ meal_type.name }}{% if not forloop.last %}, {% endif %}
-        {% endfor %}
-    </p>
-</div>
-
-<form method="post">
-    {% csrf_token %}
-    <p>Click the button below to confirm your subscription:</p>
-    <button type="submit" class="button button-success">Confirm Subscription</button>
-    <a href="{% url 'subscription_plans' %}" class="button">Cancel</a>
-</form>
+    <form method="post">
+        {% csrf_token %}
+        <p>Click below to confirm your subscription and proceed with a mock payment.</p>
+        <button type="submit" class="button button-success">Confirm & Pay (Mock)</button>
+        <a href="{% url 'subscription_plans' %}" class="button button-secondary">Cancel</a>
+    </form>
 {% endblock %}

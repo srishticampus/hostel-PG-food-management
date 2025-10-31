@@ -1,7 +1,11 @@
+# food_delivery/forms.py
 from django import forms
 from django.contrib.auth.forms import UserCreationForm, UserChangeForm
-from .models import CustomUser, SubscriptionPlan, UserSubscription, VendorMenuItem, DailyMenu, DailyOrder
+from datetime import date, timedelta
+from .models import CustomUser, SubscriptionPlan, UserSubscription, \
+                    VendorMenuItem, DailyMenu, DailyOrder, DailyOrderItem, MealType
 
+# --- User Authentication Forms (No Changes) ---
 class CustomUserCreationForm(UserCreationForm):
     user_type = forms.ChoiceField(choices=CustomUser.USER_TYPE_CHOICES, initial='resident')
     phone_number = forms.CharField(max_length=15, required=False)
@@ -11,58 +15,61 @@ class CustomUserCreationForm(UserCreationForm):
         model = CustomUser
         fields = UserCreationForm.Meta.fields + ('user_type', 'phone_number', 'address',)
 
-class SubscriptionPlanForm(forms.ModelForm):
+class CustomUserChangeForm(UserChangeForm):
     class Meta:
-        model = SubscriptionPlan
-        fields = ['name', 'level', 'description', 'membership_fee', 'duration_days', 'is_active']
-        widgets = {
-            'description': forms.Textarea(attrs={'rows': 3}),
-        }
+        model = CustomUser
+        fields = UserChangeForm.Meta.fields
 
+# --- 1. Resident Subscription Form (Updated) ---
+class UserSubscribeForm(forms.Form):
+    # This form now selects a SubscriptionPlan and its duration if variable
+    # For simplicity, we assume SubscriptionPlan has a fixed duration_days.
+    # So the form mainly confirms the plan.
+
+    # If you had plans with flexible durations (e.g., "Monthly" or "Weekly" for same plan)
+    # you'd add a duration field here. For now, plan.duration_days is fixed.
+    
+    # We pass the selected plan_id via URL, so this form is simple.
+    pass # No fields needed, just a confirmation.
+
+# --- 2. Vendor Forms ---
 class VendorMenuItemForm(forms.ModelForm):
     class Meta:
         model = VendorMenuItem
-        fields = ['subscription_plan', 'name', 'description', 'price', 'meal_type', 'image', 'is_available']
+        # Vendor should not choose their own vendor field, it's set in the view
+        fields = ['name', 'description', 'price', 'meal_type', 'image', 'is_available_globally']
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),
         }
 
-    def __init__(self, *args, **kwargs):
-        vendor = kwargs.pop('vendor', None)
-        super().__init__(*args, **kwargs)
-        if vendor:
-            # Only show plans that this vendor is subscribed to
-            from .models import VendorSubscription
-            self.fields['subscription_plan'].queryset = SubscriptionPlan.objects.filter(
-                vendorsubscription__vendor=vendor,
-                vendorsubscription__is_active=True
-            )
-
 class DailyMenuForm(forms.ModelForm):
+    # This form will allow a vendor to select multiple items for a daily menu
+    available_items = forms.ModelMultipleChoiceField(
+        queryset=VendorMenuItem.objects.none(), # Will be set in __init__
+        widget=forms.CheckboxSelectMultiple,
+        required=False,
+        label="Select items for this menu"
+    )
+    
     class Meta:
         model = DailyMenu
-        fields = ['subscription_plan', 'menu_date', 'meal_type', 'available_items', 'is_active']
+        fields = ['menu_date', 'meal_type', 'available_items']
         widgets = {
             'menu_date': forms.DateInput(attrs={'type': 'date'}),
-            'available_items': forms.CheckboxSelectMultiple,
         }
 
     def __init__(self, *args, **kwargs):
         vendor = kwargs.pop('vendor', None)
         super().__init__(*args, **kwargs)
         if vendor:
-            from .models import VendorSubscription
-            # Only show plans that this vendor is subscribed to
-            self.fields['subscription_plan'].queryset = SubscriptionPlan.objects.filter(
-                vendorsubscription__vendor=vendor,
-                vendorsubscription__is_active=True
-            )
-            # Only show items that belong to this vendor
-            self.fields['available_items'].queryset = VendorMenuItem.objects.filter(
-                vendor=vendor,
-                is_available=True
-            )
+            # Filter available items to only those belonging to this vendor
+            self.fields['available_items'].queryset = VendorMenuItem.objects.filter(vendor=vendor, is_available_globally=True)
+            
+        # Limit meal_type choices to the ones defined in MealType model
+        self.fields['meal_type'].queryset = MealType.objects.all()
 
+# --- 3. Resident Daily Order Selection Form ---
+# This form will be dynamically generated in the view based on DailyMenu items
 class DailyOrderSelectionForm(forms.Form):
     def __init__(self, *args, **kwargs):
         daily_menu = kwargs.pop('daily_menu')
@@ -70,14 +77,16 @@ class DailyOrderSelectionForm(forms.Form):
 
         self.menu_items = daily_menu.available_items.all()
         for item in self.menu_items:
+            # Create a quantity field for each item
             self.fields[f'quantity_{item.id}'] = forms.IntegerField(
                 min_value=0,
-                max_value=10,
+                max_value=10, # Max quantity a user can order for one item
                 initial=0,
-                required=False,
+                required=False, # Make it not strictly required, so 0 is valid
                 label=f'{item.name} (₹{item.price})',
                 widget=forms.NumberInput(attrs={'class': 'quantity-input'})
             )
+            # You might want to add a hidden field for the price at order time for each item
             self.fields[f'price_{item.id}'] = forms.DecimalField(
                 initial=item.price,
                 widget=forms.HiddenInput(),
@@ -87,8 +96,9 @@ class DailyOrderSelectionForm(forms.Form):
     def clean(self):
         cleaned_data = super().clean()
         has_selection = False
-        for field_name, value in cleaned_data.items():
-            if field_name.startswith('quantity_') and value and value > 0:
+        for item in self.menu_items:
+            quantity = cleaned_data.get(f'quantity_{item.id}', 0)
+            if quantity and quantity > 0:
                 has_selection = True
                 break
         
@@ -97,7 +107,7 @@ class DailyOrderSelectionForm(forms.Form):
         
         return cleaned_data
 
-# Keep other forms the same...
+# --- 4. Status Update Forms (Adapted for DailyOrder) ---
 class VendorUpdateDailyOrderStatusForm(forms.ModelForm):
     class Meta:
         model = DailyOrder
@@ -122,6 +132,7 @@ class DeliveryAgentUpdateDailyOrderStatusForm(forms.ModelForm):
         }
 
 class AdminAssignDeliveryAgentForm(forms.ModelForm):
+    # This form will be used by Admin to assign an agent to a DailyOrder
     class Meta:
         model = DailyOrder
         fields = ['delivery_agent']
@@ -129,4 +140,4 @@ class AdminAssignDeliveryAgentForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['delivery_agent'].queryset = CustomUser.objects.filter(user_type='delivery_agent')
-        self.fields['delivery_agent'].empty_label = "Select Delivery Agent"
+        self.fields['delivery_agent'].empty_label = "Unassigned"

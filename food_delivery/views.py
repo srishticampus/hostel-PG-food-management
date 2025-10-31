@@ -1,13 +1,16 @@
+# food_delivery/views.py
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib import messages
 from django.utils import timezone
 from datetime import date, timedelta
-from .models import CustomUser, SubscriptionPlan, VendorSubscription, UserSubscription, VendorMenuItem, DailyMenu, DailyOrder, DailyOrderItem, Payment
-from .forms import CustomUserCreationForm, SubscriptionPlanForm, VendorMenuItemForm, DailyMenuForm, DailyOrderSelectionForm
-from django.contrib.auth import login, authenticate, logout
+from django.contrib.auth import authenticate, login, logout
+from .models import CustomUser, MealType, SubscriptionPlan, UserSubscription, \
+                    VendorMenuItem, DailyMenu, DailyOrder, DailyOrderItem, Payment
 
-
+from .forms import CustomUserCreationForm, UserSubscribeForm, VendorMenuItemForm, DailyMenuForm, \
+                   DailyOrderSelectionForm, VendorUpdateDailyOrderStatusForm, \
+                   DeliveryAgentUpdateDailyOrderStatusForm, AdminAssignDeliveryAgentForm
 
 # --- Helper functions for user_passes_test ---
 def is_resident(user):
@@ -21,49 +24,6 @@ def is_delivery_agent(user):
 
 def is_admin(user):
     return user.is_authenticated and user.is_staff and user.is_superuser
-
-@login_required
-def admin_subscription_plans_list(request):
-    plans = SubscriptionPlan.objects.all().order_by('membership_fee')
-    return render(request, 'food_delivery/admin_subscription_plans_list.html', {'plans': plans})
-
-@login_required
-
-def admin_subscription_plan_update(request, pk):
-    plan = get_object_or_404(SubscriptionPlan, pk=pk)
-    if request.method == 'POST':
-        form = SubscriptionPlanForm(request.POST, instance=plan)
-        if form.is_valid():
-            form.save()
-            messages.success(request, 'Subscription plan updated successfully!')
-            return redirect('admin_subscription_plans_list')
-    else:
-        form = SubscriptionPlanForm(instance=plan)
-    return render(request, 'food_delivery/admin_subscription_plan_form.html', {'form': form, 'title': 'Update Subscription Plan'})
-
-@login_required
-@user_passes_test(is_vendor)
-def vendor_subscription_plans(request):
-    """Vendor selects which subscription plans they want to serve"""
-    all_plans = SubscriptionPlan.objects.filter(is_active=True)
-    vendor_subscriptions = VendorSubscription.objects.filter(vendor=request.user)
-    
-    if request.method == 'POST':
-        selected_plans = request.POST.getlist('subscription_plans')
-        # Update vendor's subscription choices
-        VendorSubscription.objects.filter(vendor=request.user).delete()
-        for plan_id in selected_plans:
-            plan = SubscriptionPlan.objects.get(id=plan_id)
-            VendorSubscription.objects.create(vendor=request.user, subscription_plan=plan)
-        
-        messages.success(request, 'Subscription plans updated successfully!')
-        return redirect('dashboard')
-    
-    context = {
-        'all_plans': all_plans,
-        'vendor_subscriptions': vendor_subscriptions,
-    }
-    return render(request, 'food_delivery/vendor_subscription_plans.html', context)
 
 # --- General Views ---
 def home_view(request):
@@ -100,101 +60,72 @@ def logout_view(request):
     messages.info(request, 'You have been logged out.')
     return redirect('home')
 
-# --- Resident Specific Views ---
+
 
 def subscription_plans_view(request):
-    # This view displays available SubscriptionPlans for residents to choose from
-    plans = SubscriptionPlan.objects.filter(is_active=True).order_by('membership_fee')
-    
-    # Check if user already has active subscription
-    active_subscription = None
-    if request.user.is_authenticated and request.user.user_type == 'resident':
-        active_subscription = UserSubscription.objects.filter(
-            user=request.user,
-            status='active',
-            end_date__gte=date.today(),
-            is_paid=True
-        ).first()
-    
-    context = {
-        'plans': plans,
-        'active_subscription': active_subscription
-    }
-    return render(request, 'food_delivery/subscription_plans.html', context)
+
+    plans = SubscriptionPlan.objects.filter(is_active=True).order_by('name')
+    return render(request, 'food_delivery/subscription_plans.html', {'plans': plans})
 
 @login_required
 @user_passes_test(is_resident)
 def subscribe_to_plan_view(request, plan_id):
     plan = get_object_or_404(SubscriptionPlan, id=plan_id, is_active=True)
-    
-    # Check if user already has active subscription
-    active_subscription = UserSubscription.objects.filter(
-        user=request.user,
-        status='active',
-        end_date__gte=date.today()
-    ).first()
-    
-    if active_subscription:
-        messages.warning(request, f'You already have an active {active_subscription.subscription_plan.name} subscription.')
-        return redirect('subscription_plans')
 
     if request.method == 'POST':
-        # Create subscription
-        start_date = date.today()
-        end_date = start_date + timedelta(days=plan.duration_days)
-        
-        user_subscription = UserSubscription.objects.create(
-            user=request.user,
-            subscription_plan=plan,
-            start_date=start_date,
-            end_date=end_date,
-            is_paid=True,  # For demo, mark as paid
-            status='active'
-        )
+        form = UserSubscribeForm(request.POST)
+        if form.is_valid():
+            start_date = date.today()
+            end_date = start_date + timedelta(days=plan.duration_days - 1)
+            
+    
+            new_subscription = UserSubscription.objects.create(
+                user=request.user,
+                plan=plan,
+                start_date=start_date,
+                end_date=end_date,
+                total_amount_paid=plan.base_price,
+                is_paid=True,
+                status='active'
+            )
 
-        # Create payment record
-        Payment.objects.create(
-            user=request.user,
-            user_subscription=user_subscription,
-            amount=plan.membership_fee,
-            is_successful=True
-        )
+            Payment.objects.create(
+                user=request.user,
+                user_subscription=new_subscription,
+                amount=plan.base_price,
+                is_successful=True
+            )
 
-        messages.success(request, f'Successfully subscribed to {plan.name}! You can now order meals.')
-        return redirect('dashboard')
+            messages.success(request, f'Successfully subscribed to "{plan.name}" for {plan.duration_days} days!')
+            return redirect('resident_daily_order_select')
+        else:
+            messages.error(request, 'Failed to process subscription.')
+    else:
+        form = UserSubscribeForm() 
 
-    context = {'plan': plan}
+    context = {
+        'plan': plan,
+        'form': form,
+    }
     return render(request, 'food_delivery/subscribe_to_plan.html', context)
 
-@login_required
-
-def admin_subscription_plan_create(request):
-    if request.method == 'POST':
-        form = SubscriptionPlanForm(request.POST)
-        if form.is_valid():
-            form.save()
-            messages.success(request, 'Subscription plan created successfully!')
-            return redirect('admin_subscription_plans_list')
-    else:
-        form = SubscriptionPlanForm()
-    return render(request, 'food_delivery/admin_subscription_plan_form.html', {'form': form, 'title': 'Create Subscription Plan'})
 
 @login_required
 @user_passes_test(is_resident)
-def resident_daily_order_select(request, meal_type=None, order_date_str=None):
-    # Get user's active subscription
-    user_subscription = UserSubscription.objects.filter(
+def resident_daily_order_select(request, meal_type_id=None, order_date_str=None):
+
+    user_subscriptions = UserSubscription.objects.filter(
         user=request.user,
         status='active',
-        end_date__gte=date.today(),
-        is_paid=True
-    ).first()
+        is_paid=True,
+        start_date__lte=date.today(),
+        end_date__gte=date.today()
+    ).prefetch_related('plan__meal_types_included')
 
-    if not user_subscription:
-        messages.warning(request, "You need an active subscription to place orders.")
+    if not user_subscriptions.exists():
+        messages.warning(request, "You don't have an active subscription to place an order.")
         return redirect('subscription_plans')
 
-    # Determine date for ordering (default to today)
     order_date = date.today()
     if order_date_str:
         try:
@@ -203,70 +134,76 @@ def resident_daily_order_select(request, meal_type=None, order_date_str=None):
             messages.error(request, "Invalid date format.")
             return redirect('resident_daily_order_select')
 
-    # Get all daily menus for user's subscription plan for the selected date
-    daily_menus = DailyMenu.objects.filter(
-        subscription_plan=user_subscription.subscription_plan,
-        menu_date=order_date,
-        is_active=True
-    ).select_related('vendor', 'subscription_plan').prefetch_related('available_items')
 
-    # Get unique meal types from available daily menus
-    available_meal_types = set()
-    for menu in daily_menus:
-        available_meal_types.add(menu.meal_type)
+    eligible_meal_types_ids = set()
+    for sub in user_subscriptions:
+        for mt in sub.plan.meal_types_included.all():
+            eligible_meal_types_ids.add(mt.id)
 
-    # Determine which meal type to display
-    selected_meal_type = meal_type
-    if not selected_meal_type and available_meal_types:
-        selected_meal_type = list(available_meal_types)[0]  # Default to first available
+    eligible_meal_types = MealType.objects.filter(id__in=eligible_meal_types_ids).order_by('name')
 
-    # Get daily menu for selected meal type
+  
+    selected_meal_type = None
+    if meal_type_id:
+        selected_meal_type = get_object_or_404(MealType, id=meal_type_id)
+        if selected_meal_type.id not in eligible_meal_types_ids:
+            messages.error(request, f"You are not subscribed to {selected_meal_type.name} meals.")
+            return redirect('resident_daily_order_select')
+    elif eligible_meal_types.exists():
+        selected_meal_type = eligible_meal_types.first() 
+
     daily_menu = None
     if selected_meal_type:
-        daily_menu = DailyMenu.objects.filter(
-            subscription_plan=user_subscription.subscription_plan,
+      
+        daily_menu_query = DailyMenu.objects.filter(
             menu_date=order_date,
-            meal_type=selected_meal_type,
-            is_active=True
-        ).first()
+            meal_type=selected_meal_type
+        ).prefetch_related('available_items__vendor')
+        
+        daily_menu = daily_menu_query.first() 
 
     form = None
     existing_daily_order = None
-    
     if daily_menu:
-        # Check if an order already exists for this user, date, and meal type
+  
         existing_daily_order = DailyOrder.objects.filter(
             user=request.user,
             order_date=order_date,
-            meal_type=selected_meal_type,
-            subscription_plan=user_subscription.subscription_plan
+            meal_type=selected_meal_type
         ).first()
 
-        if existing_daily_order and existing_daily_order.status not in ['submitted', 'prepared']:
-            messages.info(request, f"You have already placed and confirmed your {selected_meal_type} order for {order_date}. Status: {existing_daily_order.get_status_display()}.")
-            form = None  # Don't show form if order is beyond editable state
+        if existing_daily_order and existing_daily_order.status not in ['pending', 'submitted']:
+            messages.info(request, f"You have already placed and confirmed your {selected_meal_type.name} order for {order_date}. Status: {existing_daily_order.get_status_display()}.")
+            form = None 
         else:
             if request.method == 'POST':
                 form = DailyOrderSelectionForm(request.POST, daily_menu=daily_menu)
                 if form.is_valid():
+                
+                    covering_subscription = user_subscriptions.filter(
+                        plan__meal_types_included=selected_meal_type
+                    ).first() 
+
+                    if not covering_subscription:
+                        messages.error(request, "No active subscription covers this meal type.")
+                        return redirect('resident_daily_order_select', meal_type_id=meal_type_id, order_date_str=order_date_str)
+
                     if existing_daily_order:
                         # Update existing order
                         daily_order = existing_daily_order
-                        daily_order.status = 'submitted'  # Reset status if re-submitting
+                        daily_order.status = 'submitted'
                         daily_order.save()
-                        daily_order.items.all().delete()  # Clear old items
+                        daily_order.items.all().delete() 
                     else:
                         # Create new daily order
                         daily_order = DailyOrder.objects.create(
                             user=request.user,
-                            user_subscription=user_subscription,
-                            subscription_plan=user_subscription.subscription_plan,
+                            user_subscription=covering_subscription,
                             order_date=order_date,
                             meal_type=selected_meal_type,
                             status='submitted'
                         )
 
-                    # Add order items
                     for item in daily_menu.available_items.all():
                         quantity = form.cleaned_data.get(f'quantity_{item.id}', 0)
                         price_at_order_time = form.cleaned_data.get(f'price_{item.id}', item.price)
@@ -277,44 +214,34 @@ def resident_daily_order_select(request, meal_type=None, order_date_str=None):
                                 quantity=quantity,
                                 price_at_order_time=price_at_order_time
                             )
-                    
-                    messages.success(request, f"Your {selected_meal_type} order for {order_date} has been placed!")
+                    messages.success(request, f"Your {selected_meal_type.name} order for {order_date} has been placed!")
                     return redirect('dashboard')
                 else:
                     messages.error(request, "Please correct the errors in your selection.")
             else:
-                # GET request - initialize form
                 initial_data = {}
                 if existing_daily_order:
-                    # Pre-fill form if order already exists
+    
                     for order_item in existing_daily_order.items.all():
                         initial_data[f'quantity_{order_item.menu_item.id}'] = order_item.quantity
                 form = DailyOrderSelectionForm(daily_menu=daily_menu, initial=initial_data)
     else:
-        if selected_meal_type:
-            messages.info(request, f"No menu available for {selected_meal_type} on {order_date}. Please check later or select another meal type.")
-        else:
-            messages.info(request, f"No menus available for {order_date}. Please check back later.")
+        messages.info(request, f"No menu available for {selected_meal_type.name} on {order_date}. Please check later or select another meal type.")
 
     context = {
-        'user_subscription': user_subscription,
         'order_date': order_date,
-        'available_meal_types': available_meal_types,
+        'eligible_meal_types': eligible_meal_types,
         'selected_meal_type': selected_meal_type,
         'daily_menu': daily_menu,
         'form': form,
-        'existing_daily_order': existing_daily_order,
-        'daily_menus': daily_menus
+        'existing_daily_order': existing_daily_order
     }
     return render(request, 'food_delivery/resident_daily_order_select.html', context)
 
 
-# --- Vendor Specific Views ---
-
 @login_required
 @user_passes_test(is_vendor)
 def vendor_menu_item_list(request):
-    # Vendor lists and can add/edit their individual menu items
     menu_items = VendorMenuItem.objects.filter(vendor=request.user).order_by('meal_type', 'name')
     return render(request, 'food_delivery/vendor_menu_item_list.html', {'menu_items': menu_items})
 
@@ -354,7 +281,7 @@ def vendor_menu_item_update(request, pk):
 @login_required
 @user_passes_test(is_vendor)
 def vendor_daily_menu_create_update(request, menu_date_str=None, meal_type_id=None):
-    # Vendor creates or updates their DailyMenu for a specific date and meal type
+
     menu_date = date.today()
     if menu_date_str:
         try:
@@ -367,7 +294,7 @@ def vendor_daily_menu_create_update(request, menu_date_str=None, meal_type_id=No
     if meal_type_id:
         meal_type = get_object_or_404(MealType, id=meal_type_id)
     
-    # Get existing DailyMenu if it exists for this vendor, date, and meal type
+
     instance = None
     if meal_type:
         instance = DailyMenu.objects.filter(vendor=request.user, menu_date=menu_date, meal_type=meal_type).first()
@@ -377,10 +304,10 @@ def vendor_daily_menu_create_update(request, menu_date_str=None, meal_type_id=No
         if form.is_valid():
             daily_menu = form.save(commit=False)
             daily_menu.vendor = request.user
-            if not instance: # If creating new, assign meal_type (if not from URL)
-                 daily_menu.meal_type = form.cleaned_data['meal_type'] # Ensure meal type from form is used
+            if not instance: 
+                 daily_menu.meal_type = form.cleaned_data['meal_type'] 
             daily_menu.save()
-            form.save_m2m() # Save ManyToMany relationships (available_items)
+            form.save_m2m() 
             messages.success(request, f'Daily Menu for {daily_menu.meal_type.name} on {daily_menu.menu_date} updated.')
             return redirect('dashboard')
         else:
@@ -396,7 +323,7 @@ def vendor_daily_menu_create_update(request, menu_date_str=None, meal_type_id=No
         'title': 'Create/Update Daily Menu',
         'menu_date': menu_date,
         'meal_type': meal_type,
-        'all_meal_types': MealType.objects.all(), # For navigation
+        'all_meal_types': MealType.objects.all(),
     }
     return render(request, 'food_delivery/vendor_daily_menu_form.html', context)
 
@@ -404,10 +331,7 @@ def vendor_daily_menu_create_update(request, menu_date_str=None, meal_type_id=No
 @login_required
 @user_passes_test(is_vendor)
 def vendor_update_daily_order_status(request, order_id):
-    order = get_object_or_404(DailyOrder, id=order_id, user_subscription__plan__meal_types_included__in=request.user.daily_menus.filter(daily_order__id=order_id).values_list('meal_type__id', flat=True))
-    # Above line needs refinement for specific vendor matching, a simpler approach for now:
-    # Ensure this order contains items provided by this vendor.
-    # We can fetch items of the order and check if any item is from this vendor
+    order = get_object_or_404(DailyOrder, id=order_id)     
     order_items_from_this_vendor = DailyOrderItem.objects.filter(
         daily_order=order,
         menu_item__vendor=request.user
@@ -436,7 +360,6 @@ def vendor_update_daily_order_status(request, order_id):
     return render(request, 'food_delivery/vendor_update_daily_order_status.html', context)
 
 
-# --- Delivery Agent Specific Views ---
 @login_required
 @user_passes_test(is_delivery_agent)
 def delivery_agent_update_daily_order_status(request, order_id):
@@ -466,9 +389,7 @@ def delivery_agent_update_daily_order_status(request, order_id):
     return render(request, 'food_delivery/delivery_agent_update_daily_order_status.html', context)
 
 
-# --- Admin Specific Views ---
 @login_required
-
 def admin_pending_daily_orders_view(request):
     today = date.today()
     pending_orders = DailyOrder.objects.filter(
@@ -481,7 +402,6 @@ def admin_pending_daily_orders_view(request):
     return render(request, 'food_delivery/admin_pending_daily_orders.html', context)
 
 @login_required
-
 def admin_assign_delivery_agent_to_daily_order(request, order_id):
     order = get_object_or_404(DailyOrder, id=order_id)
 
@@ -509,47 +429,37 @@ def admin_assign_delivery_agent_to_daily_order(request, order_id):
     return render(request, 'food_delivery/admin_assign_delivery_agent_to_daily_order.html', context)
 
 
-# --- Dashboard View (Updated for New Models) ---
 @login_required
 def dashboard_view(request):
     context = {}
     if request.user.user_type == 'resident':
-        # Get active/upcoming UserSubscriptions
         context['user_subscriptions'] = UserSubscription.objects.filter(
             user=request.user,
             end_date__gte=date.today()
-        ).order_by('-start_date')
+        ).order_by('-start_date').prefetch_related('plan__meal_types_included')
 
-        # Get upcoming DailyOrders (e.g., for the next 7 days)
         context['upcoming_daily_orders'] = DailyOrder.objects.filter(
             user=request.user,
             order_date__gte=date.today()
-        ).order_by('order_date', 'meal_type')
+        ).order_by('order_date', 'meal_type').prefetch_related('items__menu_item')
 
-        # Get recent Payments for subscriptions
         context['payments'] = Payment.objects.filter(user=request.user).order_by('-payment_date')
 
     elif request.user.user_type == 'vendor':
-        # Vendor sees their meal items
-        context['vendor_menu_items'] = VendorMenuItem.objects.filter(vendor=request.user, is_available=True).order_by('meal_type', 'name')
+        context['vendor_menu_items'] = VendorMenuItem.objects.filter(vendor=request.user, is_available_globally=True).order_by('meal_type', 'name')
         
-        # Vendor sees their daily menus
         context['vendor_daily_menus'] = DailyMenu.objects.filter(vendor=request.user, menu_date__gte=date.today()).order_by('menu_date', 'meal_type')
-
-        # Vendor sees DailyOrders that include their items, for today and future, excluding delivered/cancelled
-        # This is a bit complex. We need orders that contain items from *this vendor*
         context['vendor_daily_orders_to_prepare'] = DailyOrder.objects.filter(
             order_date__gte=date.today(),
             status__in=['submitted', 'prepared'],
             items__menu_item__vendor=request.user
-        ).distinct().order_by('order_date', 'meal_type')
+        ).distinct().order_by('order_date', 'meal_type').prefetch_related('items__menu_item')
         
     elif request.user.user_type == 'delivery_agent':
-        # Delivery agent sees DailyOrders assigned to them for today or future
         context['assigned_daily_orders'] = DailyOrder.objects.filter(
             delivery_agent=request.user,
             order_date__gte=date.today()
-        ).exclude(status__in=['delivered', 'cancelled']).order_by('order_date', 'status')
+        ).exclude(status__in=['delivered', 'cancelled']).order_by('order_date', 'status').prefetch_related('items__menu_item')
 
     elif request.user.user_type == 'admin':
         context['total_active_subscriptions'] = UserSubscription.objects.filter(status='active', end_date__gte=date.today()).count()

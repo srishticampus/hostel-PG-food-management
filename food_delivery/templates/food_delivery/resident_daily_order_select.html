@@ -1,107 +1,48 @@
+<!-- food_delivery/templates/food_delivery/resident_daily_order_select.html -->
 {% extends 'food_delivery/base.html' %}
 
-{% block title %}Daily Order Selection{% endblock %}
+{% block title %}Daily Meal Selection{% endblock %}
 
 {% block content %}
-<h2>Daily Order Selection</h2>
+    <h2>Daily Meal Selection for {{ order_date }}</h2>
 
-<div class="card" style="margin-bottom: 2rem;">
-    <h3>Your Active Subscription</h3>
-    <p><strong>{{ user_subscription.subscription_plan.name }}</strong> - ₹{{ user_subscription.subscription_plan.membership_fee }}</p>
-    <p>Valid until: {{ user_subscription.end_date }}</p>
-</div>
-
-<p>Order Date: <strong>{{ order_date }}</strong></p>
-
-<!-- Meal Type Navigation -->
-{% if available_meal_types %}
-<div style="margin-bottom: 2rem;">
-    <h3>Select Meal Type:</h3>
-    <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
-        {% for meal_type in available_meal_types %}
-        <a href="{% url 'resident_daily_order_select' meal_type=meal_type %}" 
-           class="button {% if selected_meal_type == meal_type %}button-success{% endif %}">
-            {{ meal_type|title }}
-        </a>
+    <div>
+        <strong>Select Meal Type:</strong>
+        {% for mt in eligible_meal_types %}
+            <a href="{% url 'resident_daily_order_select_with_date_meal' mt.id order_date|date:'Y-m-d' %}" 
+               class="button {% if selected_meal_type.id == mt.id %}button-success{% else %}button-secondary{% endif %}">
+                {{ mt.name }}
+            </a>
         {% endfor %}
     </div>
-</div>
-{% endif %}
 
-{% if selected_meal_type %}
-<div class="dashboard-section">
-    <h3>{{ selected_meal_type|title }} Menu for {{ order_date }}</h3>
-    
+    <hr>
+
     {% if daily_menu %}
-        {% if existing_daily_order %}
-        <div class="alert alert-info">
-            You have already placed an order for this meal. Status: <strong>{{ existing_daily_order.get_status_display }}</strong>
-        </div>
-        {% endif %}
-
+        <h3>Menu for {{ selected_meal_type.name }}</h3>
+        <p>Provided by: {{ daily_menu.vendor.username }}</p>
+        
         {% if form %}
-        <form method="post">
-            {% csrf_token %}
-            
-            <div style="margin-bottom: 1rem;">
-                <p><strong>Vendor:</strong> {{ daily_menu.vendor.username }}</p>
-            </div>
-            
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem;">
-                {% for item in daily_menu.available_items.all %}
-                <div class="card">
-                    <h4>{{ item.name }}</h4>
-                    {% if item.description %}
-                    <p style="color: #666; margin-bottom: 0.5rem;">{{ item.description }}</p>
-                    {% endif %}
-                    <p style="font-size: 1.2rem; font-weight: bold; color: #27ae60;">₹{{ item.price }}</p>
-                    <div class="form-group">
-                        <label for="id_quantity_{{ item.id }}">Quantity:</label>
-                        <input type="number" 
-                               name="quantity_{{ item.id }}" 
-                               id="id_quantity_{{ item.id }}" 
-                               value="{{ form.cleaned_data.quantity|default:0 }}" 
-                               min="0" 
-                               max="10" 
-                               class="form-control"
-                               style="width: 80px;">
-                        <input type="hidden" name="price_{{ item.id }}" value="{{ item.price }}">
-                    </div>
-                </div>
+            <form method="post">
+                {% csrf_token %}
+                {% for field in form %}
+                    <p>
+                        {{ field.label_tag }}<br>
+                        {{ field }}
+                        {{ field.errors }}
+                    </p>
                 {% endfor %}
-            </div>
-            
-            {% if form.errors %}
-            <div class="alert alert-error">
-                {{ form.errors }}
-            </div>
-            {% endif %}
-            
-            <div style="margin-top: 2rem;">
-                <button type="submit" class="button button-success" style="padding: 1rem 2rem; font-size: 1.1rem;">
-                    Place Order
+                <button type="submit" class="button button-success">
+                    {% if existing_daily_order %}Update My Order{% else %}Place My Order{% endif %}
                 </button>
-                <a href="{% url 'dashboard' %}" class="button">Cancel</a>
-            </div>
-        </form>
+            </form>
+        {% elif existing_daily_order %}
+             <p><strong>Your order has been confirmed and is being processed (Status: {{ existing_daily_order.get_status_display }}).</strong></p>
         {% endif %}
+        
+    {% elif selected_meal_type %}
+        <p>Sorry, the menu for {{ selected_meal_type.name }} on this date has not been set by the vendor yet.</p>
     {% else %}
-        <div class="alert alert-info">
-            <p>No menu available for {{ selected_meal_type|title }} on {{ order_date }}.</p>
-            <p>Please check back later or select another meal type.</p>
-        </div>
+        <p>Please select a meal type to view the menu.</p>
     {% endif %}
-</div>
-{% else %}
-<div class="alert alert-info">
-    <h4>No Menus Available</h4>
-    <p>There are no menus available for {{ order_date }} with your current subscription plan.</p>
-    <p>Please check back later or contact support if this continues.</p>
-</div>
-{% endif %}
-
-<div style="margin-top: 2rem;">
-    <a href="{% url 'dashboard' %}" class="button">Back to Dashboard</a>
-    <a href="{% url 'subscription_plans' %}" class="button button-warning">Change Subscription</a>
-</div>
 {% endblock %}
