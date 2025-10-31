@@ -45,7 +45,7 @@
                 {% elif user.user_type == 'vendor' %}
                     <a href="{% url 'vendor_menu_item_list' %}">My Menu Items</a>
                     <a href="{% url 'vendor_daily_menu_create_update' %}">Set Daily Menu</a>
-                {% elif user.user_type == 'admin' %}
+                {% elif user.user_type == 'admin' or user.is_staff %}
                     <a href="{% url 'admin_pending_daily_orders' %}">Manage Orders</a>
                     <a href="{% url 'admin:index' %}">Admin Panel</a>
                 {% endif %}

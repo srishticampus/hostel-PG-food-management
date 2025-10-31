@@ -141,3 +141,29 @@ class AdminAssignDeliveryAgentForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields['delivery_agent'].queryset = CustomUser.objects.filter(user_type='delivery_agent')
         self.fields['delivery_agent'].empty_label = "Unassigned"
+
+class SubscriptionPlanForm(forms.ModelForm):
+    class Meta:
+        model = SubscriptionPlan
+        fields = ['name', 'description', 'base_price', 'duration_days', 'meal_types_included', 'is_active']
+        widgets = {
+            'description': forms.Textarea(attrs={'rows': 3}),
+            'meal_types_included': forms.CheckboxSelectMultiple,
+        }
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            # Make meal_types_included more user-friendly
+            self.fields['meal_types_included'].queryset = MealType.objects.all()
+            self.fields['meal_types_included'].help_text = ''
+
+class DummyPaymentForm(forms.Form):
+    PAYMENT_CHOICES = [
+        ('card', 'Credit/Debit Card'),
+        ('upi', 'UPI'),
+    ]
+    payment_method = forms.ChoiceField(choices=PAYMENT_CHOICES, widget=forms.RadioSelect, initial='card')
+    card_number = forms.CharField(label="Card Number", max_length=16, required=False)
+    card_expiry = forms.CharField(label="Expiry (MM/YY)", max_length=5, required=False)
+    card_cvc = forms.CharField(label="CVC", max_length=3, required=False)
+    upi_id = forms.CharField(label="UPI ID", max_length=50, required=False)

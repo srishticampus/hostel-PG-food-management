@@ -29,4 +29,17 @@ urlpatterns = [
     # Admin URLs
     path('admin-daily-orders/pending/', views.admin_pending_daily_orders_view, name='admin_pending_daily_orders'),
     path('admin-daily-order/<int:order_id>/assign-agent/', views.admin_assign_delivery_agent_to_daily_order, name='admin_assign_delivery_agent_to_daily_order'),
+    path('site-admin/dashboard/', views.custom_admin_dashboard, name='custom_admin_dashboard'),
+    path('site-admin/users/', views.custom_admin_manage_users, name='custom_admin_manage_users'),
+    path('site-admin/plans/', views.custom_admin_manage_plans, name='custom_admin_manage_plans'),
+    path('site-admin/plans/create/', views.custom_admin_plan_create, name='custom_admin_plan_create'),
+    path('site-admin/plans/<int:pk>/update/', views.custom_admin_plan_update, name='custom_admin_plan_update'),
+    
+    # We can keep the existing admin-related URLs or move them under the new prefix
+    path('site-admin/daily-orders/pending/', views.admin_pending_daily_orders_view, name='admin_pending_daily_orders'),
+    path('site-admin/daily-order/<int:order_id>/assign-agent/', views.admin_assign_delivery_agent_to_daily_order, name='admin_assign_delivery_agent_to_daily_order'),
+
+    path('subscribe/start/<int:plan_id>/', views.subscribe_to_plan_view, name='subscribe_to_plan'),
+    path('payment/', views.payment_page, name='payment_page'),
+    path('payment/process/', views.process_payment, name='process_payment'),
 ]

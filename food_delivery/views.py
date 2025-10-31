@@ -10,7 +10,7 @@ from .models import CustomUser, MealType, SubscriptionPlan, UserSubscription, \
 
 from .forms import CustomUserCreationForm, UserSubscribeForm, VendorMenuItemForm, DailyMenuForm, \
                    DailyOrderSelectionForm, VendorUpdateDailyOrderStatusForm, \
-                   DeliveryAgentUpdateDailyOrderStatusForm, AdminAssignDeliveryAgentForm
+                   DeliveryAgentUpdateDailyOrderStatusForm, AdminAssignDeliveryAgentForm, SubscriptionPlanForm, DummyPaymentForm
 
 # --- Helper functions for user_passes_test ---
 def is_resident(user):
@@ -70,45 +70,78 @@ def subscription_plans_view(request):
 @login_required
 @user_passes_test(is_resident)
 def subscribe_to_plan_view(request, plan_id):
+    # This view now just prepares the payment session, it does NOT create the subscription.
     plan = get_object_or_404(SubscriptionPlan, id=plan_id, is_active=True)
-
-    if request.method == 'POST':
-        form = UserSubscribeForm(request.POST)
-        if form.is_valid():
-            start_date = date.today()
-            end_date = start_date + timedelta(days=plan.duration_days - 1)
-            
     
-            new_subscription = UserSubscription.objects.create(
-                user=request.user,
-                plan=plan,
-                start_date=start_date,
-                end_date=end_date,
-                total_amount_paid=plan.base_price,
-                is_paid=True,
-                status='active'
-            )
+    # Store plan details in the session to carry over to the payment page
+    request.session['payment_plan_id'] = plan.id
+    request.session['payment_plan_name'] = plan.name
+    request.session['payment_amount'] = str(plan.base_price) # Use string for session safety
+    request.session['payment_duration_days'] = plan.duration_days
 
-            Payment.objects.create(
-                user=request.user,
-                user_subscription=new_subscription,
-                amount=plan.base_price,
-                is_successful=True
-            )
+    return redirect('payment_page')
 
-            messages.success(request, f'Successfully subscribed to "{plan.name}" for {plan.duration_days} days!')
-            return redirect('resident_daily_order_select')
-        else:
-            messages.error(request, 'Failed to process subscription.')
-    else:
-        form = UserSubscribeForm() 
+@login_required
+@user_passes_test(is_resident)
+def payment_page(request):
+    # This view displays the dummy payment form
+    plan_id = request.session.get('payment_plan_id')
+    if not plan_id:
+        messages.error(request, "No subscription plan selected. Please choose a plan first.")
+        return redirect('subscription_plans')
 
     context = {
-        'plan': plan,
-        'form': form,
+        'plan_name': request.session.get('payment_plan_name'),
+        'amount': request.session.get('payment_amount'),
+        'form': DummyPaymentForm()
     }
-    return render(request, 'food_delivery/subscribe_to_plan.html', context)
+    return render(request, 'food_delivery/payment_page.html', context)
 
+@login_required
+@user_passes_test(is_resident)
+def process_payment(request):
+    # This view processes the dummy payment and creates the subscription.
+    if request.method == 'POST':
+        plan_id = request.session.get('payment_plan_id')
+        amount = request.session.get('payment_amount')
+        duration_days = request.session.get('payment_duration_days')
+
+        if not all([plan_id, amount, duration_days]):
+            messages.error(request, "Your session expired. Please try again.")
+            return redirect('subscription_plans')
+            
+        plan = get_object_or_404(SubscriptionPlan, id=plan_id)
+
+        # Create the UserSubscription and Payment records
+        start_date = date.today()
+        end_date = start_date + timedelta(days=duration_days - 1)
+        
+        new_subscription = UserSubscription.objects.create(
+            user=request.user,
+            plan=plan,
+            start_date=start_date,
+            end_date=end_date,
+            total_amount_paid=amount,
+            is_paid=True, # Mark as paid
+            status='active'
+        )
+
+        Payment.objects.create(
+            user=request.user,
+            user_subscription=new_subscription,
+            amount=amount,
+            is_successful=True
+        )
+
+        # Clean up the session
+        for key in ['payment_plan_id', 'payment_plan_name', 'payment_amount', 'payment_duration_days']:
+            if key in request.session:
+                del request.session[key]
+        
+        messages.success(request, f'Payment successful! You are now subscribed to "{plan.name}".')
+        return redirect('dashboard')
+    
+    return redirect('subscription_plans')
 
 @login_required
 @user_passes_test(is_resident)
@@ -431,6 +464,8 @@ def admin_assign_delivery_agent_to_daily_order(request, order_id):
 
 @login_required
 def dashboard_view(request):
+    if request.user.user_type == 'admin' or request.user.is_staff:
+        return redirect('custom_admin_dashboard')
     context = {}
     if request.user.user_type == 'resident':
         context['user_subscriptions'] = UserSubscription.objects.filter(
@@ -468,3 +503,68 @@ def dashboard_view(request):
         context['delivery_agents_count'] = CustomUser.objects.filter(user_type='delivery_agent').count()
 
     return render(request, 'food_delivery/dashboard.html', context)
+
+@login_required
+
+def custom_admin_dashboard(request):
+    context = {
+        'total_active_subscriptions': UserSubscription.objects.filter(status='active', end_date__gte=date.today()).count(),
+        'pending_daily_orders_today': DailyOrder.objects.filter(order_date=date.today(), status__in=['submitted', 'prepared']).count(),
+        'vendors_count': CustomUser.objects.filter(user_type='vendor').count(),
+        'delivery_agents_count': CustomUser.objects.filter(user_type='delivery_agent').count(),
+        'recent_orders': DailyOrder.objects.order_by('-ordered_at')[:5] # Get 5 most recent orders
+    }
+    return render(request, 'food_delivery/custom_admin/dashboard.html', context)
+
+@login_required
+
+def custom_admin_manage_users(request):
+    users = CustomUser.objects.exclude(is_superuser=True).order_by('username')
+    context = {
+        'users': users
+    }
+    return render(request, 'food_delivery/custom_admin/manage_users.html', context)
+
+@login_required
+
+def custom_admin_manage_plans(request):
+    plans = SubscriptionPlan.objects.all().order_by('name')
+    context = {
+        'plans': plans
+    }
+    return render(request, 'food_delivery/custom_admin/manage_plans.html', context)
+
+@login_required
+
+def custom_admin_plan_create(request):
+    if request.method == 'POST':
+        form = SubscriptionPlanForm(request.POST)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'New subscription plan created successfully.')
+            return redirect('custom_admin_manage_plans')
+    else:
+        form = SubscriptionPlanForm()
+    context = {
+        'form': form,
+        'title': 'Create New Subscription Plan'
+    }
+    return render(request, 'food_delivery/custom_admin/plan_form.html', context)
+
+@login_required
+
+def custom_admin_plan_update(request, pk):
+    plan = get_object_or_404(SubscriptionPlan, pk=pk)
+    if request.method == 'POST':
+        form = SubscriptionPlanForm(request.POST, instance=plan)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f'Subscription plan "{plan.name}" updated successfully.')
+            return redirect('custom_admin_manage_plans')
+    else:
+        form = SubscriptionPlanForm(instance=plan)
+    context = {
+        'form': form,
+        'title': f'Edit Subscription Plan: {plan.name}'
+    }
+    return render(request, 'food_delivery/custom_admin/plan_form.html', context)
