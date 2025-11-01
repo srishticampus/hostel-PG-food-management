@@ -18,31 +18,24 @@
 
     <hr>
 
-    {% if daily_menu %}
-        <h3>Menu for {{ selected_meal_type.name }}</h3>
+    {% if daily_menu and daily_menu.filtered_available_items %}
+        <h3>Menu for {{ selected_meal_type.name }} ({{ user_active_subscription.plan.name }})</h3>
         <p>Provided by: {{ daily_menu.vendor.username }}</p>
         
-        {% if form %}
-            <form method="post">
-                {% csrf_token %}
-                {% for field in form %}
-                    <p>
-                        {{ field.label_tag }}<br>
-                        {{ field }}
-                        {{ field.errors }}
-                    </p>
-                {% endfor %}
-                <button type="submit" class="button button-success">
-                    {% if existing_daily_order %}Update My Order{% else %}Place My Order{% endif %}
-                </button>
-            </form>
-        {% elif existing_daily_order %}
-             <p><strong>Your order has been confirmed and is being processed (Status: {{ existing_daily_order.get_status_display }}).</strong></p>
-        {% endif %}
-        
-    {% elif selected_meal_type %}
-        <p>Sorry, the menu for {{ selected_meal_type.name }} on this date has not been set by the vendor yet.</p>
-    {% else %}
-        <p>Please select a meal type to view the menu.</p>
+        <form method="post">
+            {% csrf_token %}
+            <!-- This is a simplified way to render. A better way is to adapt the form to only show these fields. -->
+            {% for item in daily_menu.filtered_available_items %}
+                <p>
+                    <label for="id_quantity_{{ item.id }}">{{ item.name }} (₹{{ item.price }})</label>
+                    <input type="number" name="quantity_{{ item.id }}" value="0" min="0" max="10" class="quantity-input" id="id_quantity_{{ item.id }}">
+                    <input type="hidden" name="price_{{ item.id }}" value="{{ item.price }}">
+                </p>
+            {% endfor %}
+            <button type="submit" class="button button-success">Place My Order</button>
+        </form>
+
+    {% elif daily_menu %}
+        <p>Sorry, no items are available for your subscription plan ({{ user_active_subscription.plan.name }}) in today's {{ selected_meal_type.name }} menu.</p>
     {% endif %}
 {% endblock %}

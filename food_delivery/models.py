@@ -51,7 +51,7 @@ class VendorSubscription(models.Model):
         unique_together = ('vendor', 'subscription_plan')
 
     def __str__(self):
-        return f"{self.vendor.username} - {self.subscription_plan.name if self.subscription_plan else 'No Plan'}"
+        return f"{self.vendor.username} serves {self.subscription_plan.name}"
 
 class VendorMenuItem(models.Model):
     ITEM_MEAL_TYPE_CHOICES = (
@@ -67,6 +67,11 @@ class VendorMenuItem(models.Model):
     meal_type = models.CharField(max_length=20, choices=ITEM_MEAL_TYPE_CHOICES)
     image = models.ImageField(upload_to='menu_items/', blank=True, null=True)
     is_available_globally = models.BooleanField(default=True, help_text="Is this item generally available from the vendor?")
+    subscription_plans = models.ManyToManyField(
+        SubscriptionPlan,
+        help_text="Which subscription plans is this item available for?",
+        related_name='menu_items'
+    )
 
     def __str__(self):
         return f"{self.name} by {self.vendor.username} ({self.meal_type})"

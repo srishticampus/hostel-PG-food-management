@@ -33,14 +33,35 @@ class UserSubscribeForm(forms.Form):
     pass # No fields needed, just a confirmation.
 
 # --- 2. Vendor Forms ---
+
+class VendorSubscriptionForm(forms.Form):
+    # Form for vendor to select which plans they want to serve
+    subscription_plans = forms.ModelMultipleChoiceField(
+        queryset=SubscriptionPlan.objects.filter(is_active=True),
+        widget=forms.CheckboxSelectMultiple,
+        label="Select the subscription plans you want to provide meals for"
+    )
+
 class VendorMenuItemForm(forms.ModelForm):
+    # We must modify this form to only show plans the vendor has subscribed to.
     class Meta:
         model = VendorMenuItem
-        # Vendor should not choose their own vendor field, it's set in the view
-        fields = ['name', 'description', 'price', 'meal_type', 'image', 'is_available_globally']
+        fields = ['name', 'description', 'price', 'meal_type', 'subscription_plans', 'image', 'is_available_globally']
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),
+            'subscription_plans': forms.CheckboxSelectMultiple, # Make it user-friendly
         }
+
+    def __init__(self, *args, **kwargs):
+        vendor = kwargs.pop('vendor', None) # Get the vendor from the view
+        super().__init__(*args, **kwargs)
+        if vendor:
+            # THIS IS THE KEY LOGIC:
+            # Only show subscription plans that this vendor has opted-in to serve.
+            self.fields['subscription_plans'].queryset = SubscriptionPlan.objects.filter(
+                vendorsubscription__vendor=vendor,
+                vendorsubscription__is_active=True
+            )
 
 class DailyMenuForm(forms.ModelForm):
     # This form will allow a vendor to select multiple items for a daily menu

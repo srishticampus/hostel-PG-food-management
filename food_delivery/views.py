@@ -6,11 +6,11 @@ from django.utils import timezone
 from datetime import date, timedelta
 from django.contrib.auth import authenticate, login, logout
 from .models import CustomUser, MealType, SubscriptionPlan, UserSubscription, \
-                    VendorMenuItem, DailyMenu, DailyOrder, DailyOrderItem, Payment
+                    VendorMenuItem, DailyMenu, DailyOrder, DailyOrderItem, Payment, VendorSubscription
 
 from .forms import CustomUserCreationForm, UserSubscribeForm, VendorMenuItemForm, DailyMenuForm, \
                    DailyOrderSelectionForm, VendorUpdateDailyOrderStatusForm, \
-                   DeliveryAgentUpdateDailyOrderStatusForm, AdminAssignDeliveryAgentForm, SubscriptionPlanForm, DummyPaymentForm
+                   DeliveryAgentUpdateDailyOrderStatusForm, AdminAssignDeliveryAgentForm, SubscriptionPlanForm, DummyPaymentForm, VendorSubscriptionForm
 
 # --- Helper functions for user_passes_test ---
 def is_resident(user):
@@ -185,6 +185,39 @@ def resident_daily_order_select(request, meal_type_id=None, order_date_str=None)
     elif eligible_meal_types.exists():
         selected_meal_type = eligible_meal_types.first() 
 
+    user_active_subscription = UserSubscription.objects.filter(
+        user=request.user,
+        status='active',
+        start_date__lte=date.today(),
+        end_date__gte=date.today()
+    ).first() # For simplicity, assume one active subscription. Real-world might need more logic.
+
+    if not user_active_subscription:
+        messages.warning(request, "You don't have an active subscription.")
+        return redirect('subscription_plans')
+    
+    current_plan = user_active_subscription.plan
+
+    daily_menu = None
+    if selected_meal_type:
+        # Find a daily menu from ANY vendor for this date and meal type
+        daily_menu_query = DailyMenu.objects.filter(
+            menu_date=order_date,
+            meal_type=selected_meal_type
+        ).prefetch_related('available_items__vendor', 'available_items__subscription_plans')
+        
+        daily_menu = daily_menu_query.first()
+        
+        if daily_menu:
+            # ## CRUCIAL NEW LOGIC ##
+            # Filter the menu items to only show those valid for the user's current plan
+            original_items = daily_menu.available_items.all()
+            filtered_items = [item for item in original_items if current_plan in item.subscription_plans.all()]
+            
+            # We pass the filtered items to the form/template
+            # A bit of a hack: we modify the daily_menu object in memory for the template
+            daily_menu.filtered_available_items = filtered_items
+
     daily_menu = None
     if selected_meal_type:
       
@@ -278,21 +311,46 @@ def vendor_menu_item_list(request):
     menu_items = VendorMenuItem.objects.filter(vendor=request.user).order_by('meal_type', 'name')
     return render(request, 'food_delivery/vendor_menu_item_list.html', {'menu_items': menu_items})
 
+
+@login_required
+@user_passes_test(is_vendor)
+def vendor_manage_subscriptions(request):
+    vendor = request.user
+    # Get the IDs of plans the vendor is already subscribed to
+    vendor_subscribed_plan_ids = VendorSubscription.objects.filter(vendor=vendor).values_list('subscription_plan_id', flat=True)
+
+    if request.method == 'POST':
+        form = VendorSubscriptionForm(request.POST)
+        if form.is_valid():
+            selected_plans = form.cleaned_data['subscription_plans']
+            # Add new subscriptions
+            for plan in selected_plans:
+                VendorSubscription.objects.get_or_create(vendor=vendor, subscription_plan=plan)
+            # Remove subscriptions that were un-selected
+            VendorSubscription.objects.filter(vendor=vendor).exclude(subscription_plan__in=selected_plans).delete()
+            
+            messages.success(request, "Your subscription plan offerings have been updated.")
+            return redirect('dashboard')
+    else:
+        # Pre-select the checkboxes for plans the vendor is already serving
+        form = VendorSubscriptionForm(initial={'subscription_plans': vendor_subscribed_plan_ids})
+
+    return render(request, 'food_delivery/vendor_manage_subscriptions.html', {'form': form})
+
 @login_required
 @user_passes_test(is_vendor)
 def vendor_menu_item_create(request):
     if request.method == 'POST':
-        form = VendorMenuItemForm(request.POST, request.FILES)
+        form = VendorMenuItemForm(request.POST, request.FILES, vendor=request.user) # Pass vendor to the form
         if form.is_valid():
             menu_item = form.save(commit=False)
             menu_item.vendor = request.user
             menu_item.save()
+            form.save_m2m() # Important for ManyToMany fields
             messages.success(request, f'"{menu_item.name}" added to your menu items.')
             return redirect('vendor_menu_item_list')
-        else:
-            messages.error(request, 'Failed to add menu item. Please correct errors.')
     else:
-        form = VendorMenuItemForm()
+        form = VendorMenuItemForm(vendor=request.user) # Pass vendor to the form
     return render(request, 'food_delivery/vendor_menu_item_form.html', {'form': form, 'title': 'Add New Menu Item'})
 
 @login_required
@@ -300,15 +358,14 @@ def vendor_menu_item_create(request):
 def vendor_menu_item_update(request, pk):
     menu_item = get_object_or_404(VendorMenuItem, pk=pk, vendor=request.user)
     if request.method == 'POST':
-        form = VendorMenuItemForm(request.POST, request.FILES, instance=menu_item)
+        form = VendorMenuItemForm(request.POST, request.FILES, instance=menu_item, vendor=request.user) # Pass vendor
         if form.is_valid():
             form.save()
+            form.save_m2m() # Important for ManyToMany fields
             messages.success(request, f'"{menu_item.name}" updated.')
             return redirect('vendor_menu_item_list')
-        else:
-            messages.error(request, 'Failed to update menu item. Please correct errors.')
     else:
-        form = VendorMenuItemForm(instance=menu_item)
+        form = VendorMenuItemForm(instance=menu_item, vendor=request.user) # Pass vendor
     return render(request, 'food_delivery/vendor_menu_item_form.html', {'form': form, 'title': 'Edit Menu Item'})
 
 @login_required

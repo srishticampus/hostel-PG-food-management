@@ -22,6 +22,8 @@ urlpatterns = [
     path('vendor/daily-menu/', views.vendor_daily_menu_create_update, name='vendor_daily_menu_create_update'),
     path('vendor/daily-menu/<str:menu_date_str>/<int:meal_type_id>/', views.vendor_daily_menu_create_update, name='vendor_daily_menu_create_update_specific'),
     path('vendor/daily-order/<int:order_id>/update-status/', views.vendor_update_daily_order_status, name='vendor_update_daily_order_status'),
+    path('vendor/my-subscriptions/', views.vendor_manage_subscriptions, name='vendor_manage_subscriptions'),
+    path('vendor/menu-items/', views.vendor_menu_item_list, name='vendor_menu_item_list'),
 
     # Delivery Agent URLs
     path('delivery-agent/daily-order/<int:order_id>/update-status/', views.delivery_agent_update_daily_order_status, name='delivery_agent_update_daily_order_status'),
